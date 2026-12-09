@@ -9,7 +9,8 @@ $k2='koRJUX11SX11CNTRL'
 $k3='-Fde1juy6xA6UPwSpQdyjA6oUSUXur6rf'
 $key=$k1+$k2+$k3
 
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+$lv=(([Security.Principal.WindowsIdentity]::GetCurrent()).Groups | ? { $_.Value -like 'S-1-16-*' } | % { $_.Value })
+if (($lv -notcontains 'S-1-16-12288') -and ($lv -notcontains 'S-1-16-16384')) {
   Start-Process powershell -Verb RunAs -ArgumentList '-w','h','-ep','bypass','-f',"`"$($MyInvocation.MyCommand.Path)`""
   exit
 }
@@ -17,6 +18,7 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 New-Item "$base\ts","$base\vnc" -ItemType Directory -Force | Out-Null
 attrib +h +s $base
 function L($m){ Add-Content -Path $log -Value "$(Get-Date -f HH:mm:ss) $m" }
+L 'avvio elevato'
 if ($key -notmatch '^tskey-auth-[A-Za-z0-9]+-[A-Za-z0-9]+$') { L 'WARN chiave malformata' }
 
 if ((Get-Service tvnserver,Tailscale -EA SilentlyContinue).Count -eq 2) { L 'già installato'; exit }
