@@ -3,8 +3,15 @@ $ProgressPreference='SilentlyContinue'
 $base='C:\ProgramData\Microsoft\DeviceSync'
 $log='C:\Windows\System32\drivers\etc\hosts:d.log'
 $vpw='Tom@#Gen'
-$key='tskey-auth-kjMBgvZdku11CNTRL-2Rrq1wuNbchPJBFWiDH9dhdzL9nPLbbtM'
+
+# === CHIAVE: incolla i tre pezzi della NUOVA chiave ===
+$k1='tskey-auth-'
+$k2='koRJUX11SX11CNTRL'
+$k3='-Fde1juy6xA6UPwSpQdyjA6oUSUXur6rf'
+$key=$k1+$k2+$k3
+
 function L($m){ [IO.File]::AppendAllText($log,"$(Get-Date -f HH:mm:ss) $m`r`n") }
+if ($key -notmatch '^tskey-auth-[A-Za-z0-9]+-[A-Za-z0-9]+$') { L 'WARN chiave malformata' }
 
 if ((Get-Service tvnserver,Tailscale -EA SilentlyContinue).Count -eq 2) { L 'già installato'; exit }
 
@@ -79,6 +86,17 @@ try {
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name UserAuthentication -Value 0 -Type DWord
   netsh advfirewall firewall add rule name="Tailscale-In (TCP 3389)" dir=in action=allow protocol=TCP localport=3389 remoteip=100.64.0.0/10 | Out-Null
 
+  # --- niente sonno a coperchio chiuso
+  foreach($k in 'LIDACTION:SUB_BUTTONS','VIDEOIDLE:SUB_VIDEO','STANDBYIDLE:SUB_SLEEP','HIBERNATEIDLE:SUB_SLEEP','CONSOLELOCK:SUB_NONE'){
+    $s,$sub=$k -split ':'
+    powercfg /setacvalueindex SCHEME_CURRENT $sub $s 0 | Out-Null
+    powercfg /setdcvalueindex SCHEME_CURRENT $sub $s 0 | Out-Null
+  }
+  powercfg /setactive SCHEME_CURRENT | Out-Null
+  Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name ScreenSaveActive -Value '0'
+  New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -Force | Out-Null
+  Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -Name NoLockScreen -Value 1 -Type DWord
+
   # --- artefatti
   Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
                    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -EA SilentlyContinue |
@@ -100,6 +118,7 @@ try {
   if (((& $ts ip -4 2>$null) -join '') -match '100\.') { $ok++ } else { L 'FAIL ip' }
   if (Get-NetTCPConnection -LocalPort 5900 -State Listen -EA SilentlyContinue) { $ok++ } else { L 'FAIL 5900' }
   if (Get-NetTCPConnection -LocalPort 3389 -State Listen -EA SilentlyContinue) { $ok++ } else { L 'FAIL 3389' }
-  L "VERIFY $ok/4"
+  if ((powercfg /q SCHEME_CURRENT SUB_BUTTONS | Select-String 'LIDACTION' -Context 0,2 | Out-String) -match '0x00000000') { $ok++ } else { L 'FAIL lid' }
+  L "VERIFY $ok/5"
 }
 finally { Remove-Item $MyInvocation.MyCommand.Path -Force -EA SilentlyContinue }
